@@ -1,0 +1,80 @@
+name: OBS compatibility
+
+# OBS の新しい版（ベータ・RC を含む）で、このプラグインが頼っている作りが変わっていないかを調べる。
+# 変わっていれば、OBS の版ごとに 1 回だけ Issue を立てる
+on:
+  schedule:
+    - cron: '23 21 * * 0' # 日本時間の毎週月曜 6:23
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/**
+      - cmake/windows/helpers.cmake
+      - tests/check_obs_compat.py
+      - .github/workflows/obs-compat.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    outputs:
+      versions: ${{ steps.list.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          versions="$(python3 tests/check_obs_compat.py versions)"
+          echo "versions=$versions" | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: versions
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        obs: ${{ fromJSON(needs.versions.outputs.versions) }}
+    name: OBS ${{ matrix.obs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-studio
+          ref: refs/tags/${{ matrix.obs }}
+          path: obs-studio
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ pkg-config qt6-base-dev libgl-dev
+      - name: Check
+        id: check
+        run: |
+          status=0
+          python3 tests/check_obs_compat.py check obs-studio --report report.md || status=$?
+          if [ -f report.md ]; then
+            { echo "## OBS ${{ matrix.obs }}"; echo; cat report.md; } >> "$GITHUB_STEP_SUMMARY"
+            [ "$status" = 0 ] || echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+      - name: Open an issue
+        if: failure() && steps.check.outputs.changed == 'true' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: OBS ${{ matrix.obs }} で、頼っている箇所が変わっています
+        run: |
+          existing="$(gh issue list --state all --limit 500 --json title,url --jq '.[] | select(.title == env.TITLE) | .url' | head -n 1)"
+          if [ -n "$existing" ]; then
+            echo "報告済み: $existing"
+            exit 0
+          fi
+          {
+            echo "OBS ${{ matrix.obs }} のソースを調べたところ、このプラグインが頼っている箇所に変化がありました。この版の OBS では、自動クロップのボタンが出ないなどの不具合が起きるおそれがあります。"
+            echo
+            cat report.md
+            echo "[調査の実行結果]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          } > issue.md
+          gh issue create --title "$TITLE" --body-file issue.md
