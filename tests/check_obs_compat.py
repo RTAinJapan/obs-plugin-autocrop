@@ -3,7 +3,7 @@
 
 python3 tests/check_obs_compat.py versions        調べる版（最新の正式版と、それより新しいベータ・RC）を JSON で出す
 python3 tests/check_obs_compat.py check <OBSのソース> [--report report.md]
-                                                  問題があれば終了コード 1
+                                                  変化があれば終了コード 1、調べる環境の不備なら 2
 
 OBS にはフィルタ画面を拡張する公式の仕組みが無いため、画面の部品名などの非公式な作りに頼っている。
 頼る箇所を増やしたら、ここにも確認を足すこと。
@@ -129,6 +129,11 @@ class Checker:
                 errors = [l for l in run.stderr.splitlines() if 'error:' in l]
                 title = 'OBSSource の中身がポインタ 1 つ' if path == size else f'src/{path.name} のコンパイル'
                 where = '`src/crop-bar.cpp` の `sourceOf`' if path == size else f'`src/{path.name}`'
+                # OBS のヘッダーの中から外部ライブラリが見つからないのは、OBS の変化ではなく調べる環境の不備
+                lacking = [e for e in errors if 'No such file or directory' in e and e.startswith(str(self.source))]
+                if lacking:
+                    print(f'調べる環境に必要なライブラリがありません: {lacking[0]}', file=sys.stderr)
+                    sys.exit(2)
                 if run.returncode:
                     detail = errors[0] if errors else run.stderr.strip()[-300:]
                 elif deprecated:

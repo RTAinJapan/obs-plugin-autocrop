@@ -46,10 +46,10 @@ jobs:
           repository: obsproject/obs-studio
           ref: refs/tags/${{ matrix.obs }}
           path: obs-studio
-      - name: Install Qt
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++ pkg-config qt6-base-dev libgl-dev
+          sudo apt-get install -y --no-install-recommends g++ pkg-config qt6-base-dev libgl-dev libsimde-dev
       - name: Check
         id: check
         run: |
