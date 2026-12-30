@@ -37,11 +37,21 @@ OBS の「クロップ/パッド」フィルタの設定画面に、自動クロ
 
 ## 導入
 
-Windows 64bit、OBS Studio 31.1 以降が対象です。
+Windows 64bit、OBS Studio 33.0 以降が対象です。
 
 1. リリースの zip を展開する
-2. 中の `obs-plugin-autocrop` フォルダを `C:\ProgramData\obs-studio\plugins\` に置く
+2. 中の `obs-plugin-autocrop` フォルダを `C:\ProgramData\obs-studio\plugins\` に置く（ポータブル版の OBS では、OBS のフォルダ直下の `plugins\` に置く）
 3. OBS を起動し直す
+
+置いた後は次の形になります。
+
+```
+C:\ProgramData\obs-studio\plugins\obs-plugin-autocrop\
+├─ obs-plugin-autocrop.dll
+└─ data\
+```
+
+OBS 33.0 で変わった置き方に合わせているため、32 以前の OBS では読み込まれません。0.1.0 を入れていた場合は、先に古い `obs-plugin-autocrop` フォルダを削除してください。
 
 OBS にはフィルタ画面を拡張する仕組みが無いため、画面が開いたのを検知して部品を差し込んでいます。OBS の更新で画面の構造が変わるとボタンが出なくなることがあります（標準のクロップはそのまま使えます）。OBS を更新したら、本番の前にボタンが出ることを確認してください。
 
