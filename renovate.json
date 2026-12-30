@@ -2,5 +2,20 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "timezone": "Asia/Tokyo",
+  "packageRules": [
+    {
+      "description": "GitHub Actions の更新は月 1 回、1 つの PR にまとめる",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "separateMajorMinor": false,
+      "extends": ["schedule:monthly"]
+    },
+    {
+      "description": "CI の実行環境は手動で上げる（Windows は Visual Studio の版がビルド設定に関わる）",
+      "matchDatasources": ["github-runners"],
+      "enabled": false
+    }
   ]
 }
