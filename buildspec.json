@@ -30,7 +30,7 @@
     },
     "name": "obs-plugin-autocrop",
     "displayName": "OBS Auto Crop",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "RTA in Japan",
     "website": "https://github.com/RTAinJapan/obs-plugin-autocrop",
     "email": "noreply@users.noreply.github.com"
