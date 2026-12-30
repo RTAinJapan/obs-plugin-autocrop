@@ -1,0 +1,32 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      config:
+        type: string
+        default: RelWithDebInfo
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: .github/scripts/Build-Windows.ps1 -Target x64 -Configuration ${{ inputs.config || 'RelWithDebInfo' }}
+      - name: Package
+        run: .github/scripts/Package-Windows.ps1 -Target x64 -Configuration ${{ inputs.config || 'RelWithDebInfo' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-plugin-autocrop-windows-x64
+          path: release/*.zip
+          if-no-files-found: error

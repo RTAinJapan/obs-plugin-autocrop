@@ -1,0 +1,6 @@
+/.deps/
+/build_*/
+/release/
+/cmake/.CMakeBuildNumber
+/CMakeUserPresets.json
+__pycache__/
