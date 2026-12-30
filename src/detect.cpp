@@ -88,6 +88,26 @@ struct BlackDetector {
 		return total > 0 && dark >= total * 0.97;
 	}
 
+	// 黒枠は端から端まで同じ明るさ。暗い壁紙のグラデーションは場所によって変わる。
+	bool evenLine(Side side, const Rect &area, int pos) const
+	{
+		constexpr int parts = 12;
+		std::vector<int> values;
+		line(side, area, pos, [&](int x, int y) { values.push_back(meanImage8[size_t(y) * w + x]); });
+		const size_t size = values.size() / parts;
+		if (size < 8)
+			return true;
+		std::vector<int> mids;
+		for (int i = 0; i < parts; i++) {
+			auto from = values.begin() + ptrdiff_t(i * size);
+			std::nth_element(from, from + ptrdiff_t(size / 2), from + ptrdiff_t(size));
+			mids.push_back(from[ptrdiff_t(size / 2)]);
+		}
+		// タスクバーの端やゲーム画面が一部にかかる分は、明るい側から 2 つまで除く
+		std::sort(mids.begin(), mids.end());
+		return mids[parts - 3] - mids[0] <= 3 * 8;
+	}
+
 	// 外周の暗い線だけから、黒の明るさとノイズの幅を見積もる
 	bool calibrate(const Rect &area)
 	{
@@ -95,13 +115,14 @@ struct BlackDetector {
 			std::vector<uint32_t> histMax = std::vector<uint32_t>(256);
 			std::vector<uint32_t> histMean = std::vector<uint32_t>(256 * 8);
 			int mid = 0;
+			double grain = 0; // 隣の画素との差の平均。ノイズなら大きく、なだらかな色なら小さい
 		};
 		std::vector<Sample> samples;
 		for (Side side : {SideLeft, SideTop, SideRight, SideBottom}) {
 			Sample sample;
 			bool any = false;
 			for (int pos = 0; pos < 6; pos++) {
-				if (!darkLine(side, area, pos))
+				if (!darkLine(side, area, pos) || !evenLine(side, area, pos))
 					continue;
 				any = true;
 				line(side, area, pos, [&](int x, int y) {
@@ -113,6 +134,16 @@ struct BlackDetector {
 					break; // 1 辺につき外側の 2 本で足りる
 			}
 			if (any) {
+				int previous = -1, n = 0;
+				line(side, area, 1, [&](int x, int y) {
+					const int v = maxImage[size_t(y) * w + x];
+					if (previous >= 0 && std::abs(v - previous) < 24) {
+						sample.grain += std::abs(v - previous);
+						n++;
+					}
+					previous = v;
+				});
+				sample.grain /= std::max(1, n);
 				sample.mid = percentile(sample.histMax, 0.5);
 				samples.push_back(std::move(sample));
 			}
@@ -125,9 +156,11 @@ struct BlackDetector {
 		for (const Sample &sample : samples)
 			darkest = std::min(darkest, sample.mid);
 		std::vector<uint32_t> histMax(256), histMean(256 * 8);
+		double grain = 0;
 		for (const Sample &sample : samples) {
 			if (sample.mid > darkest + 4)
 				continue;
+			grain = std::max(grain, sample.grain);
 			for (size_t i = 0; i < histMax.size(); i++)
 				histMax[i] += sample.histMax[i];
 			for (size_t i = 0; i < histMean.size(); i++)
@@ -141,7 +174,7 @@ struct BlackDetector {
 		for (size_t i = meanMid + 16 * 8; i < histMean.size(); i++)
 			histMean[i] = 0;
 		const int maxHigh = percentile(histMax, 0.98), meanHigh = percentile(histMean, 0.98);
-		noisy = maxHigh - maxMid >= 2;
+		noisy = maxHigh - maxMid >= 2 && grain > 0.2;
 		// 暗いだけのタスクバーやゲーム内の帯を黒枠と取り違えない
 		if (maxMid > (noisy ? 40 : 20))
 			return false;
@@ -685,6 +718,10 @@ Result Accumulator::detect() const
 		BlackDetector inside{w_, h_, max_, mean8};
 		hasInner = inside.detect(window.rect, inner, innerUnsure) && innerUnsure == 0 &&
 			   !(inner == window.rect);
+		// 本物の黒帯は左右・上下で対称。暗い絵の一部を黒帯と取り違えない。
+		const int l = inner.left - window.rect.left, t = inner.top - window.rect.top;
+		const int rr = window.rect.right - inner.right, b = window.rect.bottom - inner.bottom;
+		hasInner = hasInner && std::abs(l - rr) <= 3 && std::abs(t - b) <= 3;
 	}
 
 	const bool sameAsBlack = std::abs(window.rect.left - blackRect.left) <= 2 &&

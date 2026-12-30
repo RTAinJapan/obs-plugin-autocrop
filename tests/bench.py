@@ -124,6 +124,65 @@ def desktop(rng, kind, wall, n=24):
     return out, (l, t, l + w, t + h)
 
 
+def bloom(rng, dark):
+    """Windows 11 の既定の壁紙に似せた、青い花びらの重なり（本物の画像は使わない）"""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    top, bottom = ((60, 25, 5), (25, 8, 0)) if dark else ((250, 232, 214), (238, 205, 170))
+    t = (yy / H)[..., None]
+    B = np.array(top, np.float32) * (1 - t) + np.array(bottom, np.float32) * t
+    cx, cy = W / 2 + rng.integers(-60, 60), H * .62
+    for i in range(26):
+        a = rng.uniform(0, 2 * np.pi); d = rng.uniform(60, 330)
+        px, py = cx + np.cos(a) * d, cy + np.sin(a) * d * .8
+        ra, rb, th = rng.uniform(200, 380), rng.uniform(60, 150), a + rng.uniform(-.7, .7)
+        u = ((xx - px) * np.cos(th) + (yy - py) * np.sin(th)) / ra
+        v = (-(xx - px) * np.sin(th) + (yy - py) * np.cos(th)) / rb
+        r = u * u + v * v
+        shade = np.clip(.35 + .65 * (v * .5 + .5) * (1 - .3 * u), 0, 1)[..., None]
+        lo, hi = ((90, 25, 0), (255, 130, 30)) if dark else ((200, 70, 0), (255, 190, 90))
+        col = np.array(lo, np.float32) * (1 - shade) + np.array(hi, np.float32) * shade
+        m = np.clip((1 - r) * 60, 0, 1)[..., None]  # 縁ははっきり、中はなめらか
+        B = B * (1 - m) + col * m
+    return np.clip(B, 0, 255)
+
+
+def win11(rng, kind, dark, n=24):
+    """Windows 11 風。角丸・影・半透明のタスクバーとタイトルバー、表示倍率つき"""
+    B = bloom(rng, dark)
+    dpi = [1, 1, 1.25, 1.5][rng.integers(4)]
+    nat = [(640, 480), (800, 600), (960, 720), (1280, 720), (1024, 768), (640, 400)][rng.integers(6)]
+    bar, title, rad = int(48 * dpi), int(32 * dpi), int(8 * dpi)
+    base = 32. if dark else 243.
+    B[H - bar:] = cv2.GaussianBlur(B[H - bar:], (0, 0), 40) * .15 + base * .85  # タスクバー
+    B[H - bar] = base * .85 + 20
+    for i in range(9):
+        x = W // 2 - 220 + i * 48; B[H - bar + 12:H - bar + 36, x:x + 24] = rng.integers(0, 255, 3)
+    w, h = nat
+    if title + h > H - bar - 4: return win11(rng, kind, dark, n)
+    l = int(rng.integers(2, W - w - 2)); t = int(rng.integers(title + 2, H - bar - h))
+    m = np.zeros((H, W), np.float32); cv2.rectangle(m, (l, t - title + 8), (l + w, min(H, t + h + 8)), 1, -1)
+    B = B * (1 - .45 * cv2.GaussianBlur(m, (0, 0), 16 * dpi))[..., None]  # 影
+    tint = base * .9 + B[t - title:t, l:l + w].mean((0, 1)) * .1
+    g = game(rng, kind, *nat, n)
+    def rounded(x0, y0, x1, y1, r):
+        k = np.zeros((H, W), np.uint8)
+        cv2.rectangle(k, (x0 + r, y0), (x1 - r - 1, y1 - 1), 255, -1); cv2.rectangle(k, (x0, y0 + r), (x1 - 1, y1 - r - 1), 255, -1)
+        for cx in (x0 + r, x1 - r - 1):
+            for cy in (y0 + r, y1 - r - 1): cv2.circle(k, (cx, cy), r, 255, -1, cv2.LINE_AA)
+        return (k / 255.)[..., None].astype(np.float32)
+    outer, inner = rounded(l - 1, t - title - 1, l + w + 1, t + h + 1, rad), rounded(l, t - title, l + w, t + h, rad)
+    border = 70. if dark else 190.
+    out = []
+    for f in g:
+        C = np.zeros((H, W, 3), np.uint8); C[t - title:t, l:l + w] = tint; C[t:t + h, l:l + w] = f
+        cv2.putText(C, 'Game Window', (l + 36, t - title // 3), 0, .45 * dpi, (255 - base,) * 3, 1, cv2.LINE_AA)
+        cv2.putText(C, 'x', (l + w - 28, t - title // 3), 0, .5 * dpi, (255 - base,) * 3, 1, cv2.LINE_AA)
+        F = B * (1 - outer) + border * outer
+        F = F * (1 - inner) + C * inner
+        out.append(np.clip(F, 0, 255).astype(np.uint8))
+    return out, (l, t, l + w, t + h)
+
+
 def full(rng, kind, n=24):
     nat = [(1920, 1080), (640, 360), (1280, 720)][rng.integers(3)]
     return [cv2.resize(f, (W, H), interpolation=cv2.INTER_NEAREST) for f in game(rng, kind, *nat, n)], (0, 0, W, H)
@@ -139,6 +198,9 @@ if __name__ == '__main__':
     for wl in ('solid', 'grad', 'photo', 'black'):
         for k in ('tiles', 'photo', 'menu', 'dark'):
             cases[f'窓 {wl} {k}'] = lambda r, k=k, wl=wl: desktop(r, k, wl)
+    for dk in (False, True):
+        for k in ('tiles', 'photo', 'menu', 'stars', 'dark', 'verydark'):
+            cases[f'Win11{"ダーク" if dk else "ライト"} {k}'] = lambda r, k=k, dk=dk: win11(r, k, dk)
     for k in ('tiles', 'photo', 'menu', 'stars', 'dark'):
         cases[f'全画面 {k}'] = lambda r, k=k: full(r, k)
     verbose = os.environ.get('V')
