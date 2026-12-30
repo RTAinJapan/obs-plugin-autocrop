@@ -74,6 +74,13 @@ g++ -std=c++17 -O2 -shared -fPIC src/detect.cpp tests/capi.cpp -o /tmp/libac.so
 python3 tests/bench.py /tmp/libac.so 12
 ```
 
+毎週、OBS の最新版（それより新しいベータ・RC があればそれも）のソースを調べ、このプラグインが頼っている箇所が変わっていれば Issue が立ちます。手元で調べるときは次のようにします（Qt 6 の開発用パッケージが必要）。画面の実際の動作までは確認しないので、OBS を更新したときの動作確認は別に必要です。リポジトリに 60 日動きが無いと GitHub が定期実行を止めるので、OBS を更新する前には Actions の OBS compatibility を手動で実行してください。
+
+```sh
+git clone --depth 1 --branch 33.1.0 https://github.com/obsproject/obs-studio.git /tmp/obs-studio
+python3 tests/check_obs_compat.py check /tmp/obs-studio
+```
+
 push と PR で Windows 用のビルドが走ります。リリースするときは `buildspec.json` の `version` を上げて main に入れ、Actions の Release を main で実行します。
 
 ## ライセンス
